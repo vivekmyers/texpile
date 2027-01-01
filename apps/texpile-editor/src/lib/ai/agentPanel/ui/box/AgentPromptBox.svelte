@@ -3,6 +3,10 @@
 	// taken off, and so do images pasted, dropped or picked from the +; the agent's own settings (its permission mode,
 	// its model) sit beside the + as it offers them
 	import { ArrowUp, ChevronDown, Square } from '@lucide/svelte';
+	import { tick } from 'svelte';
+	import { fileTree, workspaceRoot } from '$lib/workspace/workspaceStore';
+	import { fileQuery, matchingFiles, mention, projectFiles } from '../../fileMentions';
+	import AgentFileMenu from './AgentFileMenu.svelte';
 	import MenuDropdown from '$lib/menus/MenuDropdown.svelte';
 	import AgentFilePill from '../AgentFilePill.svelte';
 	import AgentImagePill from '../AgentImagePill.svelte';
@@ -67,6 +71,46 @@
 		() => props.commands
 	);
 	const menuId = $props.id();
+	let caret = $state(-1);
+	let fileIndex = $state(0);
+	const files = $derived(projectFiles(workspaceRoot.current, fileTree.current));
+	const query = $derived(composing || slash.open ? null : fileQuery(text, caret));
+	const matches = $derived(query ? matchingFiles(files, query.query) : []);
+	const picked = $derived(Math.min(fileIndex, matches.length - 1));
+
+	function updateCaret(): void {
+		const next = input.selectionStart === input.selectionEnd ? input.selectionStart : -1;
+		if (caret !== next) fileIndex = 0;
+		caret = next;
+	}
+
+	async function takeFile(path: string): Promise<void> {
+		if (!query) return;
+		const { from, to } = query;
+		const token = mention(path);
+		const space = /\s/.test(text[to] ?? '') ? '' : ' ';
+		text = text.slice(0, from) + token + space + text.slice(to);
+		caret = -1;
+		await tick();
+		// Step over an existing separator too, so the completed mention doesn't open its own list again.
+		const after = from + token.length + 1;
+		input.setSelectionRange(after, after);
+	}
+
+	function fileKey(e: KeyboardEvent): boolean {
+		if (picked < 0 || e.isComposing) return false;
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			fileIndex = (picked + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length;
+		} else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+			void takeFile(matches[picked]);
+		} else if (e.key === 'Escape') {
+			e.stopPropagation();
+			caret = -1;
+		} else return false;
+		e.preventDefault();
+		return true;
+	}
+
 	const selected = new EditorSelection();
 	$effect(() => selected.watch());
 	// what the x took off, which stays off until the file or the selected lines change
@@ -136,7 +180,7 @@
 
 	function onKeydown(e: KeyboardEvent): void {
 		images.refused = false;
-		if (slashKey(e)) return;
+		if (slashKey(e) || fileKey(e)) return;
 		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
 			e.preventDefault();
 			send();
@@ -156,6 +200,8 @@
 	>
 		{#if slash.open}
 			<AgentCommandMenu id={menuId} commands={slash.matches} picked={slash.picked} onPick={takeCommand} />
+		{:else if picked >= 0}
+			<AgentFileMenu id={menuId} paths={matches} {picked} onPick={takeFile} />
 		{/if}
 		{#if attached || images.list.length}
 			<div class="border-surface-200-800 mb-1.5 flex flex-wrap items-center gap-1 border-b pb-1.5">
@@ -184,8 +230,15 @@
 				placeholder={m.agent_panel_placeholder({ agent: props.agent })}
 				aria-label={m.agent_panel_placeholder({ agent: props.agent })}
 				aria-autocomplete="list"
-				aria-controls={slash.open ? menuId : undefined}
-				aria-activedescendant={slash.open && slash.picked ? `${menuId}-${slash.picked.name}` : undefined}
+				aria-controls={slash.open || picked >= 0 ? menuId : undefined}
+				aria-activedescendant={slash.open && slash.picked
+					? `${menuId}-${slash.picked.name}`
+					: picked >= 0
+						? `${menuId}-${picked}`
+						: undefined}
+				oninput={updateCaret}
+				onselectionchange={updateCaret}
+				onblur={() => (caret = -1)}
 				bind:value={text}
 				bind:this={input}
 				bind:clientWidth={width}

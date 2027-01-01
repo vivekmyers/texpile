@@ -6,7 +6,9 @@ import { applyUpdate, availableCommands, configOptions, contextUsage, itemId, to
 import { keepBefore } from './changes/agentBefore';
 import { agentHost } from './agentHost.svelte';
 import { settings } from '$lib/settings';
-import { workspaceRoot } from '$lib/workspace/workspaceStore';
+import { fileTree, workspaceRoot } from '$lib/workspace/workspaceStore';
+import { mentionedBlocks, projectFiles } from './fileMentions';
+import { runsCommand } from './slashMatch';
 import { agentUnavailable } from './agentAvailability';
 import { attachedBlocks } from './attach/attached';
 import { editModeBlocks } from './attach/editModeNote';
@@ -140,7 +142,12 @@ export class AgentSession {
 			return;
 		}
 		const words = text.trim() ? [{ type: 'text', text }] : [];
-		const r = await bridge.prompt([...words, ...imageBlocks(images), ...attachedBlocks(attached), ...editModeBlocks()]);
+		// Slash commands must reach the agent as text alone, even with a file name in their arguments.
+		const mentions =
+			text.includes('@') && !runsCommand(text, this.commands)
+				? mentionedBlocks(text, projectFiles(this.root, fileTree.current), attached?.path)
+				: [];
+		const r = await bridge.prompt([...words, ...imageBlocks(images), ...attachedBlocks(attached), ...mentions, ...editModeBlocks()]);
 		if (conversation !== this.conversation) return;
 		// read again: events moved it on while the turn ran. Main moves it on before it answers, so one still
 		// working is a turn main never began
