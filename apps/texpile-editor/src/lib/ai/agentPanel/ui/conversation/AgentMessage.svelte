@@ -8,9 +8,17 @@
 	import { previewedImage } from '../AgentImagePreview.svelte';
 	import { tip } from '$lib/components/tooltip.svelte';
 	import { m } from '$lib/paraglide/messages';
-	import type { Attached, PastedImage } from '../../agentPanel.types';
+	import type { AgentCommand, Attached, PastedImage } from '../../agentPanel.types';
+	import AgentPromptText from '../AgentPromptText.svelte';
+	import { promptParts } from '../../promptParts';
 
-	type Props = { kind: 'user' | 'agent' | 'error'; text: string; attached?: Attached | null; images?: PastedImage[] };
+	type Props = {
+		kind: 'user' | 'agent' | 'error';
+		text: string;
+		commands: AgentCommand[];
+		attached?: Attached | null;
+		images?: PastedImage[];
+	};
 	const props: Props = $props();
 	const html = $derived(props.kind === 'agent' ? renderMarkdown(props.text) : '');
 </script>
@@ -38,7 +46,9 @@
 			</div>
 		{/if}
 		{#if props.text.trim()}
-			<p class="bg-surface-100-900 rounded-container px-3 py-1.5 text-base leading-relaxed break-words whitespace-pre-wrap">{props.text}</p>
+			<p class="bg-surface-100-900 rounded-container px-3 py-1.5 text-base leading-relaxed break-words whitespace-pre-wrap">
+				<AgentPromptText text={props.text} parts={promptParts(props.text, props.commands)} />
+			</p>
 		{/if}
 	</div>
 {:else if props.kind === 'agent'}
