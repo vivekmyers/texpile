@@ -13,6 +13,7 @@ The Agent button at the top of the PDF, or in the title bar while the PDF is clo
 > [!REQUIRES] an [AI agent](README.md#set-up-an-agent) installed outside Texpile
 
 - The open file, or the selected lines, go with each message. Click **Leave out of the message** to send your text alone.
+- Type `@` and part of a file name or folder. Pick a project file with the arrow keys and `Enter` or `Tab`, or click it. The box inserts its relative path. Mention several files to send links to each one, or remove a mention to leave it out. `Esc` closes the list without changing the text.
 - Paste or drop an image (PNG, JPEG, GIF or WebP) if the agent takes images.
 - Type `/` at the start of the box for the agent's own commands. A command runs when it is the whole message. The box and your sent messages highlight recognized commands, their arguments, file references, links, code and LaTeX commands. The colors do not change what you send.
 - The ring beside **Send** fills as the chat uses up the agent's context. Hover it for the token count, or click it and choose **Compact Now** to sum up the chat before it fills. It shows once the agent reports it, which Codex and Claude do.

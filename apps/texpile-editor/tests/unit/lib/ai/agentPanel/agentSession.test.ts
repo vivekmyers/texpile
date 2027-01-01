@@ -3,10 +3,41 @@ import { it, expect, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { AgentSession, agentSession } from '$lib/ai/agentPanel/agentSession.svelte';
 import { provideAgentHost } from '$lib/ai/agentPanel/agentHost.svelte';
-import { workspaceRoot } from '$lib/workspace/workspaceStore';
+import { fileTree, workspaceRoot } from '$lib/workspace/workspaceStore';
 import { updateSettings } from '$lib/settings';
 import type { AcpBridge } from '$lib/ai/agentPanel/acpBridge';
 import Harness from './AgentSessionHarness.svelte';
+
+it('links mentioned project files in chat but sends command arguments as text alone', async () => {
+	const prompts: unknown[] = [];
+	const bridge = {
+		start: async () => ({ ok: true, agent: 'claude' }),
+		prompt: async (blocks: unknown[]) => {
+			prompts.push(blocks);
+			return { ok: true, stopReason: 'end_turn', changes: [] };
+		},
+		onEvent: () => () => {}
+	} as unknown as AcpBridge;
+	const session = new AgentSession(() => bridge);
+	const previous = fileTree.current;
+	try {
+		fileTree.current = [{ name: 'main.tex', type: 'file', path: '/p/main.tex' }];
+		await session.start('/p');
+		session.receive({ type: 'state', state: 'ready' });
+		session.commands = [{ name: 'review', description: 'Review', hint: null }];
+		await session.send('Read @main.tex', null);
+		await session.send('/review @main.tex', null);
+		expect(prompts).toEqual([
+			[
+				{ type: 'text', text: 'Read @main.tex' },
+				{ type: 'resource_link', uri: 'file:///p/main.tex', name: 'main.tex' }
+			],
+			[{ type: 'text', text: '/review @main.tex' }]
+		]);
+	} finally {
+		fileTree.current = previous;
+	}
+});
 
 it('sends nothing when Stop comes while the save before the turn is still running', async () => {
 	const prompts: unknown[] = [];
