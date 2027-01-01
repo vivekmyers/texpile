@@ -5,6 +5,15 @@ import { registerMath } from './agentMarkdownMath';
 
 const md = markdownit({ html: false, linkify: true, typographer: false });
 
+// Escape the whole fence before adding markup. Other languages keep markdown-it's ordinary code rendering.
+md.options.highlight = (source, language) => {
+	if (!/^(?:la)?tex$/i.test(language)) return '';
+	return md.utils.escapeHtml(source).replace(/\\[a-zA-Z@]+\*?|\\(?:&\w+;|.)|%[^\n]*/g, (token) => {
+		const ink = token.startsWith('%') ? 'text-muted' : 'text-primary-ink';
+		return `<span class="${ink}">${token}</span>`;
+	});
+};
+
 const defaultLinkOpen = md.renderer.rules.link_open ?? ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
 md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 	tokens[idx].attrSet('target', '_blank');

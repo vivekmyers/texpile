@@ -94,6 +94,7 @@
 						<AgentMessage
 							kind={block.kind}
 							text={block.text}
+							commands={agentSession.commands}
 							attached={block.kind === 'user' ? block.attached : null}
 							images={block.kind === 'user' ? block.images : undefined}
 						/>

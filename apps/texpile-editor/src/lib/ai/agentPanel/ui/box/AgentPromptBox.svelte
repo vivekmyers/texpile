@@ -10,6 +10,8 @@
 	import AgentSharedOptions from './AgentSharedOptions.svelte';
 	import { SlashMenu } from './slashMenu.svelte';
 	import AgentCommandMenu from './AgentCommandMenu.svelte';
+	import AgentPromptText from '../AgentPromptText.svelte';
+	import { promptParts } from '../../promptParts';
 	import AgentAddMenu from './AgentAddMenu.svelte';
 	import AgentContextUsage from './AgentContextUsage.svelte';
 	import { COMPACT_CHAT_MESSAGE } from './contextUsageMeter';
@@ -45,6 +47,20 @@
 	};
 	const props: Props = $props();
 	let text = $state('');
+	let composing = $state(false);
+	let width = $state(0);
+	let input: HTMLTextAreaElement;
+	let mirror = $state<HTMLDivElement>();
+	const parts = $derived(composing ? [] : promptParts(text, props.commands));
+
+	function followScroll(): void {
+		if (mirror) mirror.scrollTop = input.scrollTop;
+	}
+
+	$effect(() => {
+		if (parts.length) followScroll();
+	});
+
 	const images = new ImageAttachments(() => props.takesImages);
 	const slash = new SlashMenu(
 		() => text,
@@ -149,19 +165,38 @@
 				{/each}
 			</div>
 		{/if}
-		<textarea
-			class="block field-sizing-content max-h-40 min-h-6 w-full resize-none bg-transparent text-base leading-6 outline-none placeholder:text-[var(--field-placeholder)]"
-			rows="1"
-			placeholder={m.agent_panel_placeholder({ agent: props.agent })}
-			aria-label={m.agent_panel_placeholder({ agent: props.agent })}
-			aria-autocomplete="list"
-			aria-controls={slash.open ? menuId : undefined}
-			aria-activedescendant={slash.open && slash.picked ? `${menuId}-${slash.picked.name}` : undefined}
-			bind:value={text}
-			onkeydown={onKeydown}
-			onpaste={(e) => void onPaste(e)}
-			onfocus={() => selected.read()}
-			{@attach takeAskedCaret}></textarea>
+		<!-- Keep the textarea in charge of editing, selection, wrapping and scrolling. Only the ink changes. -->
+		<div class="relative text-base leading-6">
+			{#if parts.length}
+				<div
+					aria-hidden="true"
+					class="mirror pointer-events-none absolute inset-y-0 left-0 overflow-hidden wrap-break-word whitespace-pre-wrap"
+					bind:this={mirror}
+					style:width="{width}px"
+				>
+					<AgentPromptText {text} {parts} />
+				</div>
+			{/if}
+			<textarea
+				class="relative block field-sizing-content max-h-40 min-h-6 w-full resize-none bg-transparent outline-none placeholder:text-[var(--field-placeholder)]"
+				class:highlighted={parts.length > 0}
+				rows="1"
+				placeholder={m.agent_panel_placeholder({ agent: props.agent })}
+				aria-label={m.agent_panel_placeholder({ agent: props.agent })}
+				aria-autocomplete="list"
+				aria-controls={slash.open ? menuId : undefined}
+				aria-activedescendant={slash.open && slash.picked ? `${menuId}-${slash.picked.name}` : undefined}
+				bind:value={text}
+				bind:this={input}
+				bind:clientWidth={width}
+				onscroll={followScroll}
+				oncompositionstart={() => (composing = true)}
+				oncompositionend={() => (composing = false)}
+				onkeydown={onKeydown}
+				onpaste={(e) => void onPaste(e)}
+				onfocus={() => selected.read()}
+				{@attach takeAskedCaret}></textarea>
+		</div>
 		<!-- the agent's options wrap onto more rows in a narrow panel; Send stays at the bottom right -->
 		<div class="mt-1.5 flex items-end gap-1">
 			<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
@@ -225,3 +260,24 @@
 	</div>
 	{#if images.refused}<p class="text-muted mt-1 px-1 text-xs">{m.agent_panel_no_images({ agent: props.agent })}</p>{/if}
 </div>
+
+<style>
+	/* A final newline still occupies a line in the textarea. */
+	.mirror::after {
+		content: '\200b';
+	}
+	@media (forced-colors: none) {
+		textarea.highlighted {
+			-webkit-text-fill-color: transparent;
+		}
+		textarea.highlighted::selection {
+			-webkit-text-fill-color: HighlightText;
+			background: Highlight;
+		}
+	}
+	@media (forced-colors: active) {
+		.mirror {
+			display: none;
+		}
+	}
+</style>
